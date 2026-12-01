@@ -42,7 +42,7 @@ const CREDENTIAL_PATH_SEGMENT =
 function sanitizeUrl(url: string): string {
   return url
     .replaceAll(/([?&])(api[-_]?key|key|secret|token)=[^&#]*/gi, "$1$2=REDACTED")
-    .replace(CREDENTIAL_PATH_SEGMENT, "/REDACTED");
+    .replaceAll(CREDENTIAL_PATH_SEGMENT, "/REDACTED");
 }
 
 /** HTTP failure with a redacted request URL in its message and a redacted response body. */
