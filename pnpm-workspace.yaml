@@ -8,24 +8,24 @@ minimumReleaseAgeExclude:
   - typebox@1.3.18
   - "@agntn/*"
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.0.0
-  vite-plus: 1.0.0
+  vite: npm:@voidzero-dev/vite-plus-core@1.6.0
+  vite-plus: 1.8.0
 
 catalogs:
   deps:
     "@agntn/tools": 0.4.1
-    "@modelcontextprotocol/server": 2.2.0
+    "@modelcontextprotocol/server": 2.4.0
     node-html-parser: 9.0.7
   dev:
     "@agntn/ox": 0.1.0
     "@earendil-works/pi-coding-agent": 1.7.0
     "@earendil-works/pi-tui": 1.7.0
-    "@modelcontextprotocol/client": 2.2.0
+    "@modelcontextprotocol/client": 2.4.0
     "@oh-my-pi/pi-coding-agent": 18.22.2
-    "@types/node": 26.2.0
+    "@types/node": 26.6.11
     ai: 7.0.183
     obuild: 0.4.45
-    typebox: 1.3.37
+    typebox: 1.4.7
     typescript: 7.0.2
 
 cleanupUnusedCatalogs: true
