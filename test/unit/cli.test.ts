@@ -297,10 +297,12 @@ function refusal(...args: readonly string[]) {
 }
 
 describe("books short flags and loose words", () => {
+  const unknownProvider =
+    "Unknown provider: nope. Registered providers: openlibrary, gutendex, wolnelektury, bn, lubimyczytac\n";
   it.each([
     [["search", "dune", "herbert", "-n", "0"], "Invalid arguments at --limit: must be >= 1\n"],
-    [["search", "dune", "herbert", "-p", "nope"], "Unknown provider: nope\n"],
-    [["get", "Diuna", "-a", "Herbert", "-p", "nope"], "Unknown provider: nope\n"],
+    [["search", "dune", "herbert", "-p", "nope"], unknownProvider],
+    [["get", "Diuna", "-a", "Herbert", "-p", "nope"], unknownProvider],
     [
       ["text", "Lalka", "-a", "Prus", "-o", "5", "-b", "10", "-p", "all"],
       "text reads one provider; leave provider empty\n",

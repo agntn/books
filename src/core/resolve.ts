@@ -68,7 +68,7 @@ export function isAllProviders(preferred?: string): boolean {
 export function resolveProvider(preferred?: string, operation: ProviderOperation = "book"): string {
   if (preferred) {
     if (!has(preferred)) {
-      throw new UnknownProviderError(preferred);
+      throw new UnknownProviderError(preferred, providers());
     }
     return preferred;
   }

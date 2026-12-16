@@ -274,5 +274,6 @@ describe("Books MCP server", () => {
 
     expect(response.isError).toBe(true);
     expect(resultText(response)).toContain("Unknown provider: goodreads");
+    expect(resultText(response)).toContain("gutendex");
   });
 });

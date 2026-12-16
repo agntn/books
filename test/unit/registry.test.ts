@@ -62,13 +62,24 @@ describe("registry", () => {
 
   it("refuses to create an unregistered provider", () => {
     expect(() => create("nothing")).toThrow(UnknownProviderError);
+    expect(() => create("nothing")).toThrow(`Registered providers: ${providers().join(", ")}`);
   });
+
+  it.each(["/Abcd1234Abcd1234Abcd1234", "?key=example"])(
+    "keeps the provider list separate from a redacted URL ending in %s",
+    (suffix) => {
+      expect(() => create(`https://example.org${suffix}`)).toThrow(
+        /REDACTED\. Registered providers: openlibrary, gutendex/,
+      );
+    },
+  );
 
   it("treats a keyless provider as configured and a keyed one only with its variable", () => {
     register(Keyed as unknown as ProviderConstructor);
     expect(getEnvKey("openlibrary")).toBeUndefined();
     expect(isConfigured("openlibrary")).toBe(true);
     expect(isConfigured("keyed")).toBe(false);
+    expect(() => create("nothing")).toThrow(/\bkeyed\b/);
 
     process.env.BOOKS_TEST_KEY = "set";
     expect(isConfigured("keyed")).toBe(true);

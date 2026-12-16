@@ -174,8 +174,11 @@ export class UnsupportedOperationError extends BooksError {
 
 /** Registry does not contain the requested provider name. */
 export class UnknownProviderError extends BooksError {
-  constructor(provider: string) {
+  constructor(provider: string, registered?: readonly string[]) {
     super(`Unknown provider: ${provider}`, provider);
+    if (registered?.length) {
+      this.message += `. Registered providers: ${registered.map(sanitizeUrl).join(", ")}`;
+    }
     this.name = "UnknownProviderError";
   }
 }
