@@ -65,6 +65,15 @@ describe("registry", () => {
     expect(() => create("nothing")).toThrow(`Registered providers: ${providers().join(", ")}`);
   });
 
+  it.each(["/Abcd1234Abcd1234Abcd1234", "?key=example"])(
+    "keeps the provider list separate from a redacted URL ending in %s",
+    (suffix) => {
+      expect(() => create(`https://example.org${suffix}`)).toThrow(
+        /REDACTED\. Registered providers: openlibrary, gutendex/,
+      );
+    },
+  );
+
   it("treats a keyless provider as configured and a keyed one only with its variable", () => {
     register(Keyed as unknown as ProviderConstructor);
     expect(getEnvKey("openlibrary")).toBeUndefined();
