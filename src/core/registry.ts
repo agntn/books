@@ -47,7 +47,7 @@ export function register(providerClass: ProviderConstructor, defaultURL?: string
 export function create(name: string, config?: ProviderConfig): Provider {
   const entry = registry.get(name);
   if (!entry) {
-    throw new UnknownProviderError(name);
+    throw new UnknownProviderError(name, providers());
   }
   return new entry.providerClass(config ?? {});
 }
