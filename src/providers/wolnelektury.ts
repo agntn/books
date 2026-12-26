@@ -109,6 +109,28 @@ function toFormats(book: WolneLekturyBook): BookFormat[] {
     .map(([type, url]) => ({ type, url }));
 }
 
+/**
+ * Keep Polish letters distinct when comparing names.
+ *
+ * @param {string} name An author as printed or typed.
+ * @returns {string} The name with case and spacing folded.
+ */
+function authorKey(name: string): string {
+  return name.trim().replaceAll(/\s+/g, " ").normalize().toLowerCase();
+}
+
+/**
+ * Match a surname at a space, never halfway through a longer name.
+ *
+ * @param {string} name An author on the card.
+ * @param {string} wanted The folded name from the query.
+ * @returns {boolean} Whether this author matches.
+ */
+function matchesAuthor(name: string, wanted: string): boolean {
+  const key = authorKey(name);
+  return key === wanted || key.endsWith(` ${wanted}`);
+}
+
 class WolneLektury extends Provider {
   static readonly key = "wolnelektury";
 
@@ -130,20 +152,36 @@ class WolneLektury extends Provider {
     };
   }
 
-  override async search(query: string, options?: SearchOptions): Promise<BookMatch[]> {
+  override search(query: string, options?: SearchOptions): Promise<BookMatch[]> {
+    return this.searchPage(query, clampMaxResults(options?.limit, MAX_RESULTS));
+  }
+
+  /**
+   * The search box can miss a title with the author's name tacked on. Check the byline
+   * before counting a card toward the limit.
+   *
+   * @param {string} query Free text for search, just the title for a lookup.
+   * @param {number} limit How many matching cards to keep.
+   * @param {string} [wanted] Folded full name or surname for a title lookup.
+   * @returns {Promise<BookMatch[]>} Matching cards in catalog order.
+   */
+  private async searchPage(query: string, limit: number, wanted?: string): Promise<BookMatch[]> {
     assertQuery(query, WolneLektury.key);
     const url = `${this.baseUrl}/szukaj/${buildQuery({ q: query.trim() })}`;
     const page = parseHtml(await this.getText(url));
-    const limit = clampMaxResults(options?.limit, MAX_RESULTS);
     const matches: BookMatch[] = [];
     for (const card of page.querySelectorAll(RESULT_SELECTOR)) {
       const link = card.querySelector(RESULT_TITLE_SELECTOR);
       const slug = slugFromHref(link?.getAttribute("href"));
       const title = link?.text.replaceAll(/\s+/g, " ").trim();
       if (!slug || !title) continue;
+      const authors = uniqueStrings(
+        card.querySelectorAll(RESULT_AUTHOR_SELECTOR).map((a) => a.text),
+      );
+      if (wanted && !authors.some((name) => matchesAuthor(name, wanted))) continue;
       matches.push({
         title,
-        authors: uniqueStrings([card.querySelector(RESULT_AUTHOR_SELECTOR)?.text.trim()]),
+        authors,
         id: slug,
         language: "pol",
         url: `${this.baseUrl}/katalog/lektura/${slug}/`,
@@ -248,10 +286,10 @@ class WolneLektury extends Provider {
     if (!query.title) {
       throw new UnsupportedOperationError("isbn", WolneLektury.key);
     }
-    const search = searchTerms(query);
-    const [match] = await this.search(search, { limit: 1 });
+    const author = query.author && authorKey(query.author);
+    const [match] = await this.searchPage(query.title, 1, author);
     if (!match?.id) {
-      throw new NotFoundError(search, WolneLektury.key);
+      throw new NotFoundError(searchTerms(query), WolneLektury.key);
     }
     return match.id;
   }

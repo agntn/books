@@ -90,8 +90,10 @@ Lalka - audio opracowanie - Bolesław Prus  (polski, id=4838618/lalka-audio-opra
 
 Five catalogs, five ideas of what you meant. Open Library starts with an 1890 work tagged `rus`, while two catalogs find nothing. Lubimyczytać adds an audio study guide. BN reads the query as a title, then as an author. "Lalka Prus" is neither, so you get titles with both words in them: books about _Lalka_.
 
+Prus wrote the book. He's not in the title. For `get` and `text` on Wolne Lektury, pass his surname or full name with `-a` to pick the right author from the results.
+
 ```bash
-books text "Lalka tom pierwszy" -p wolnelektury -o 2000 -b 300
+books text "Lalka tom pierwszy" -a Prus -p wolnelektury -o 2000 -b 300
 ```
 
 ```text

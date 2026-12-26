@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { InvalidInputError, NotFoundError } from "../../src/core/errors.ts";
 import { create } from "../../src/core/registry.ts";
-import { FAKE_TEXT_BYTES, WOLNELEKTURY_BOOK, stubRoutes } from "../helpers.ts";
+import { FAKE_TEXT_BYTES, WOLNELEKTURY_BOOK, calledUrl, stubRoutes } from "../helpers.ts";
 import "../../src/providers/wolnelektury.ts";
 
 /** Result page shape captured from `/szukaj/?q=` during the API audit. */
@@ -53,6 +53,64 @@ describe("wolnelektury provider", () => {
       language: "pol",
       url: "https://wolnelektury.pl/katalog/lektura/placeholder/",
     });
+  });
+
+  it("searches by title and skips the same title by a different author", async () => {
+    const page = SEARCH_PAGE.replace("Other Book", "Placeholder Powieść").replace(
+      "Other Author",
+      "Łucja Pruska",
+    );
+    const fetch = stubRoutes({
+      ...ROUTES,
+      "/szukaj/": { body: page, html: true },
+      "/api/books/other/": {
+        body: { title: "Placeholder Powieść", authors: [{ name: "Łucja Pruska" }] },
+      },
+    });
+
+    const book = await create("wolnelektury").book({
+      title: "Placeholder Powieść",
+      author: " łUCJA  Pruska ",
+    });
+
+    expect(new URL(calledUrl(fetch.mock.calls[0])).searchParams.get("q")).toBe(
+      "Placeholder Powieść",
+    );
+    expect(book.id).toBe("other");
+    expect(book.authors).toEqual(["Łucja Pruska"]);
+  });
+
+  it("finds the text by a coauthor's surname", async () => {
+    const page = SEARCH_PAGE.replace(
+      "Placeholder Prus</a>",
+      'First Writer</a><a href="/katalog/autor/second/">Placeholder Prus</a>',
+    );
+    stubRoutes({ ...ROUTES, "/szukaj/": { body: page, html: true } });
+    const provider = create("wolnelektury");
+    const [hit] = await provider.search!("Placeholder Powieść", { limit: 1 });
+    expect(hit?.authors).toEqual(["First Writer", "Placeholder Prus"]);
+    const text = await provider.text!(
+      { title: "Placeholder Powieść", author: "Prus" },
+      { maxBytes: 9 },
+    );
+    expect(text.text).toBe("Rozdział");
+  });
+
+  it.each(["Other Writer", "rus", "Placeholder"])(
+    "refuses a different author: %s",
+    async (author) => {
+      const fetch = stubRoutes(ROUTES);
+      await expect(
+        create("wolnelektury").book({ title: "Placeholder Powieść", author }),
+      ).rejects.toThrow(NotFoundError);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps the first hit when no author is given", async () => {
+    stubRoutes(ROUTES);
+    const book = await create("wolnelektury").book({ title: "Placeholder Powieść" });
+    expect(book.id).toBe("placeholder");
   });
 
   it("maps a record and normalizes the digital edition's ISBN", async () => {
