@@ -135,16 +135,18 @@ Search and phrase queries need no quotes. For `get` and `text`, quote a title wi
 ## 🧠 Library
 
 ```ts
-import { bookWithFallback, create, searchAll } from "@agntn/books";
+import { bookWithFallback, create, requireOperation, searchAll } from "@agntn/books";
 
 // Walk the catalogs until one has it. `skipped` says who was passed over and why.
 const { provider, result, skipped } = await bookWithFallback({ isbn: "9788375780635" });
 
-// Or ask one catalog directly.
-const matches = await create("lubimyczytac").search("Sapkowski", { limit: 5 });
+// Search is optional on Provider. Get a bound method or an UnsupportedOperationError.
+const search = requireOperation(create("lubimyczytac"), "search");
+const query = "Sapkowski";
+const matches = await search(query, { limit: 5 });
 
 // Same query, every catalog, each answer kept apart.
-const comparison = await searchAll("Lalka Prus", { limit: 2 });
+const comparison = await searchAll(query, { limit: 2 });
 ```
 
 Text comes the same way. `textWithFallback({ title: "Frankenstein" }, { offset })` puts the slice in `result`, so read `result.text` and `result.nextOffset`. The offset is `undefined` at the end. Errors arrive as `BooksError` subclasses, including `NotFoundError`, `ParseError`, and `InvalidInputError`. You can probably guess which is which.
