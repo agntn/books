@@ -43,14 +43,13 @@ function servesSource(argv: readonly string[]): boolean {
 }
 
 /**
- * Serves `src/mcp.ts` over stdio to 2025 and 2026 clients alike, with the registry that source
- * fills itself.
+ * A bare roots notification isn't a request for MCP 2025.
  * @returns {Promise<void>} Once the server listens.
  */
 async function serveSource(): Promise<void> {
   const module: unknown = await import(sourceMcp.href);
   if (!isMcpModule(module)) throw new TypeError(`${sourceMcpPath} has no createMcpServer`);
-  const { serveStdio } = await import("@modelcontextprotocol/server/stdio");
+  const { serveStdio } = await import("@agntn/tools/stdio");
   serveStdio(() => module.createMcpServer());
 }
 
