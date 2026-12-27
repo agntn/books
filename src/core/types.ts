@@ -62,6 +62,10 @@ export interface Book {
   isbn10?: string;
   /** ISBN-13 of the edition, digits only */
   isbn13?: string;
+  /** Which download the ISBN belongs to */
+  isbnFormat?: "EPUB" | "PDF" | "MOBI";
+  /** Edition the library transcribed, with the XML record that cites it */
+  sourceEdition?: { citation: string; url: string };
   /** Page count of the edition */
   pages?: number;
   /** Languages as the provider labels them */
