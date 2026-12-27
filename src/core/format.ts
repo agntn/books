@@ -113,7 +113,9 @@ function editionFields(book: Book): Field[] {
     ["Publisher", book.publisher && oneLine(book.publisher)],
     ["Published", book.published && oneLine(book.published)],
     ["Pages", book.pages === undefined ? undefined : String(book.pages)],
-    ["ISBN-13", book.isbn13],
+    [book.isbnFormat ? `ISBN-13 (${book.isbnFormat})` : "ISBN-13", book.isbn13],
+    ["Source edition", book.sourceEdition && oneLine(book.sourceEdition.citation)],
+    ["Edition metadata", book.sourceEdition?.url],
     ["ISBN-10", book.isbn10],
   ];
 }

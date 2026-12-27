@@ -22,7 +22,12 @@ import type {
 } from "../core/types.ts";
 import { Provider, assertBookQuery, assertQuery, searchTerms } from "../core/provider.ts";
 import { buildQuery } from "../core/client.ts";
-import { InvalidInputError, NotFoundError, UnsupportedOperationError } from "../core/errors.ts";
+import {
+  BooksError,
+  InvalidInputError,
+  NotFoundError,
+  UnsupportedOperationError,
+} from "../core/errors.ts";
 import { toIsbn13 } from "../core/isbn.ts";
 import { parseHtml } from "../core/html.ts";
 import { register } from "../core/registry.ts";
@@ -62,11 +67,30 @@ interface WolneLekturyBook {
   readonly mobi?: string;
   readonly fb2?: string;
   readonly html?: string;
+  readonly xml?: string;
   readonly isbn_pdf?: string;
   readonly isbn_epub?: string;
   readonly isbn_mobi?: string;
   readonly children?: readonly Readonly<{ slug?: string; title?: string }>[];
   readonly parent?: Readonly<{ slug?: string }> | null;
+}
+
+/**
+ * @param {WolneLekturyBook} book Catalog entry.
+ * @returns {Pick<Book, "isbn13" | "isbnFormat">} The first listed ISBN and its download format.
+ */
+function digitalIsbn(book: WolneLekturyBook): Pick<Book, "isbn13" | "isbnFormat"> {
+  const editions = [
+    ["EPUB", book.isbn_epub],
+    ["PDF", book.isbn_pdf],
+    ["MOBI", book.isbn_mobi],
+  ] as const;
+  for (const [isbnFormat, value] of editions) {
+    if (value === undefined || value === null) continue;
+    const isbn13 = toIsbn13(value);
+    return isbn13 ? { isbn13, isbnFormat } : {};
+  }
+  return {};
 }
 
 /**
@@ -202,12 +226,14 @@ class WolneLektury extends Provider {
    */
   async book(query: BookQuery): Promise<Book> {
     const { slug, book } = await this.locate(assertBookQuery(query, WolneLektury.key));
+    const sourceEdition = book.xml ? await this.sourceEdition(book.xml) : undefined;
     return {
       provider: WolneLektury.key,
       title: book.title ?? "",
       authors: names(book.authors),
       translators: names(book.translators),
-      isbn13: toIsbn13(book.isbn_epub ?? book.isbn_pdf ?? book.isbn_mobi),
+      ...digitalIsbn(book),
+      ...(sourceEdition && { sourceEdition }),
       languages: uniqueStrings([book.language]),
       subjects: uniqueStrings([...names(book.epochs), ...names(book.genres), ...names(book.kinds)]),
       series: book.parent?.slug,
@@ -251,6 +277,25 @@ class WolneLektury extends Provider {
       url: book.txt,
       attribution: "Free-licence text from Wolne Lektury (wolnelektury.pl)",
     };
+  }
+
+  /**
+   * A missing XML header shouldn't cost the caller the catalog record.
+   *
+   * @param {string} url XML link from the catalog.
+   * @returns {Promise<Book["sourceEdition"]>} The citation if it fits in the header slice.
+   */
+  private async sourceEdition(url: string): Promise<Book["sourceEdition"]> {
+    if (!url.startsWith(`${this.baseUrl}/media/book/xml/`)) return undefined;
+    try {
+      const { text } = await this.readSlice(url, { maxBytes: 8192 });
+      const source = /<dc:source(?:\s[^>]*)?>([^<]+)<\/dc:source>/.exec(text)?.[1];
+      const citation = source && parseHtml(source).text.replaceAll(/\s+/g, " ").trim();
+      return citation ? { citation, url } : undefined;
+    } catch (error) {
+      if (error instanceof BooksError) return undefined;
+      throw error;
+    }
   }
 
   /**

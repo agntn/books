@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { InvalidInputError, NotFoundError } from "../../src/core/errors.ts";
+import { formatBook } from "../../src/core/format.ts";
 import { create } from "../../src/core/registry.ts";
 import { FAKE_TEXT_BYTES, WOLNELEKTURY_BOOK, calledUrl, stubRoutes } from "../helpers.ts";
 import "../../src/providers/wolnelektury.ts";
@@ -124,6 +125,7 @@ describe("wolnelektury provider", () => {
       authors: ["Placeholder Prus"],
       // The record prints it as "ISBN 978-83-288-3733-1".
       isbn13: "9788328837331",
+      isbnFormat: "EPUB",
       languages: ["pol"],
       id: "placeholder",
     });
@@ -133,6 +135,43 @@ describe("wolnelektury provider", () => {
       "application/epub+zip",
       "application/pdf",
     ]);
+  });
+
+  it("keeps the ebook ISBN off the source edition", async () => {
+    const xml = "https://wolnelektury.pl/media/book/xml/placeholder.xml";
+    const header = `<dc:source.URL/><dc:source xml:lang="pl">Druk &amp; Syn,
+      Łódź 1920</dc:source>`;
+    const fetch = stubRoutes({
+      "/api/books/placeholder/": { body: { ...WOLNELEKTURY_BOOK, xml } },
+      "placeholder.xml": { body: "", bytes: new TextEncoder().encode(header) },
+    });
+    const book = await create("wolnelektury").book({ id: "placeholder" });
+    expect(book.sourceEdition).toEqual({ citation: "Druk & Syn, Łódź 1920", url: xml });
+    expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get("range")).toBe("bytes=0-8191");
+    expect(formatBook(book)).toContain("ISBN-13 (EPUB): 9788328837331");
+    expect(formatBook(book)).toContain("Source edition: Druk & Syn, Łódź 1920");
+    expect(formatBook(book)).toContain(`Edition metadata: ${xml}`);
+  });
+
+  it("keeps the PDF record when the XML file is missing", async () => {
+    const xml = "https://wolnelektury.pl/media/book/xml/missing.xml";
+    stubRoutes({
+      "/api/books/placeholder/": { body: { xml, isbn_pdf: "9788328837331" } },
+    });
+    const book = await create("wolnelektury").book({ id: "placeholder" });
+    expect(book.isbnFormat).toBe("PDF");
+    expect(book).not.toHaveProperty("sourceEdition");
+  });
+
+  it("does not cite a truncated header or invent an ISBN", async () => {
+    const xml = "https://wolnelektury.pl/media/book/xml/placeholder.xml";
+    stubRoutes({
+      "/api/books/placeholder/": { body: { xml } },
+      "placeholder.xml": { body: "", bytes: new TextEncoder().encode("<dc:source>Part") },
+    });
+    const book = await create("wolnelektury").book({ id: "placeholder" });
+    expect(book).not.toHaveProperty("sourceEdition");
+    expect(book).not.toHaveProperty("isbnFormat");
   });
 
   it("reads the text file as a slice, keeping Polish characters whole", async () => {

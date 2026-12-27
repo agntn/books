@@ -132,6 +132,8 @@ Phrase search also finds books still in copyright. Every word has to sit next to
 
 Search and phrase queries need no quotes. For `get` and `text`, quote a title with multiple words. Use `-p` for provider, `-n` for limit, `-a` for author, `-o` for offset, `-b` for maximum bytes, and `--json` for details. See `books <command> --help`.
 
+For the edition behind _Kamizelka_, run `books get --id kamizelka -p wolnelektury --json`. The ISBN belongs to the EPUB (`book.isbnFormat`). For the 1976 edition, cite `book.sourceEdition.citation`. Wolne Lektury records it in the XML at `book.sourceEdition.url`. If the first 8192 bytes don't give a complete citation, `sourceEdition` stays out of the result.
+
 ## 🧠 Library
 
 ```ts
