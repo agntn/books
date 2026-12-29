@@ -18,7 +18,7 @@ import { InvalidInputError } from "./errors.ts";
 export function normalizeIsbn(value: string): string {
   return value
     .toUpperCase()
-    .replaceAll(/ISBN(?:-1[03])?:?/g, "")
+    .replaceAll(/ISBN(?:[-\u2010\u2011]1[03]|\s+1[03]\s*:)/g, "")
     .replaceAll(/[^0-9X]/g, "");
 }
 
