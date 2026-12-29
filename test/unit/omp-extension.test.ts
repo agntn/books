@@ -32,22 +32,10 @@ interface RegisteredExtension {
 /** The adapter only wraps the JSON Schema in `Type.Unsafe`; this hands it back as it came. */
 const typebox = { Type: { Unsafe: (schema: unknown) => schema } };
 
-/** Stands in for the host `Text`: it keeps the line, so a renderer test reads what was drawn. */
-class CapturedText {
-  constructor(
-    readonly text: string,
-    readonly paddingX?: number,
-    readonly paddingY?: number,
-  ) {}
-}
-
 /** A theme that writes its styling calls into the output. */
 const theme = {
   fg: (color: string, text: string) => `${color}(${text})`,
-  styledSymbol: (symbol: string, color: string) => `${color}:${symbol}`,
-  spinnerFrames: ["frame-0", "frame-1"],
-  format: { bracketLeft: "[", bracketRight: "]" },
-  sep: { dot: " | " },
+  symbol: (key: string) => key,
 } as unknown as Theme;
 
 /* SAFETY: the test host implements the registration-time capabilities the extension uses. */
@@ -56,7 +44,6 @@ async function registerExtensionTools(): Promise<RegisteredExtension> {
   let label: string | undefined;
   const api = {
     typebox,
-    pi: { Text: CapturedText },
     setLabel(value: string) {
       label = value;
     },
@@ -89,7 +76,7 @@ async function outcome(tool: ToolDefinition, params: unknown): Promise<string> {
 function statusLine(tool: ToolDefinition, args: Readonly<Record<string, unknown>>): string {
   if (!tool.renderCall) throw new Error(`${tool.name} has no call renderer`);
   const rendered = tool.renderCall(args, { expanded: false, isPartial: false }, theme);
-  return (rendered as unknown as { text: string }).text;
+  return rendered.render(100).join("");
 }
 
 const ROUTES = {
@@ -148,7 +135,7 @@ describe("books OMP extension", () => {
     const tool = requireTool((await registerExtensionTools()).tools, "books_get");
 
     expect(statusLine(tool, { title: "Dune\u001B]0;evil\u0007\u001B[31m\u0000  title" })).toBe(
-      "success:status.done accent(Books Get): muted(Dune title)",
+      "success(status.done) accent(Books Get): muted(Dune title)",
     );
   });
 
@@ -164,13 +151,9 @@ describe("books OMP extension", () => {
   it("renders a status line naming the book being looked up", async () => {
     const tool = requireTool((await registerExtensionTools()).tools, "books_get");
 
-    const rendered = tool.renderCall?.(
-      { isbn: "9780441013593" },
-      { expanded: false, isPartial: false },
-      theme,
-    ) as unknown as { text: string };
-
-    expect(rendered.text).toBe("success:status.done accent(Books Get): muted(9780441013593)");
+    expect(statusLine(tool, { isbn: "9780441013593" })).toBe(
+      "success(status.done) accent(Books Get): muted(9780441013593)",
+    );
   });
 
   it("previews a collapsed result bounded and hands it back whole once expanded", async () => {
@@ -181,20 +164,14 @@ describe("books OMP extension", () => {
     const result = { content: [{ type: "text" as const, text: blurb }], details: undefined };
     const render = requireTool(tools, "books_text").renderResult;
 
-    const collapsed = render?.(
-      result,
-      { expanded: false, isPartial: false },
-      {} as never,
-    ) as unknown as { text: string };
-    const opened = render?.(
-      result,
-      { expanded: true, isPartial: false },
-      {} as never,
-    ) as unknown as { text: string };
+    if (!render) throw new Error("books_text has no result renderer");
+    const collapsed = render(result, { expanded: false, isPartial: false }, {} as never);
+    const opened = render(result, { expanded: true, isPartial: false }, {} as never);
 
-    expect(collapsed.text).toHaveLength(200);
-    expect(collapsed.text.endsWith("…")).toBe(true);
-    expect(opened.text).toBe(blurb);
+    expect(collapsed.render(200).join("")).toBe(`${blurb.slice(0, 199)}…`);
+    const rows = opened.render(40);
+    expect(rows.every((row) => row.length <= 40)).toBe(true);
+    expect(rows.join("")).toBe(blurb);
   });
 
   it("keeps line breaks in a text slice and draws it without control bytes", async () => {
@@ -212,11 +189,9 @@ describe("books OMP extension", () => {
     expect(resultText(result)).toContain("Rozdział pierwszy.");
     const render = tool.renderResult;
     if (!render) throw new Error("books_text has no result renderer");
-    const drawn = (
-      render(result as never, { expanded: true, isPartial: false }, theme) as unknown as {
-        text: string;
-      }
-    ).text;
+    const drawn = render(result as never, { expanded: true, isPartial: false }, theme)
+      .render(100)
+      .join("\n");
     expect(drawn).toContain("\n");
     expect(drawn).toContain("Rozdział pierwszy.");
     expect(drawn.replaceAll("\n", "")).not.toMatch(/\p{Cc}/u);
