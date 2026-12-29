@@ -314,6 +314,41 @@ describe("readTextSlice", () => {
     expect(second.text.startsWith("ł")).toBe(true);
   });
 
+  it.each([
+    ["bytes 0-3/12", "abcd"],
+    ["bytes 4-7/12", "efg"],
+    ["bytes 4-8/12", "efghi"],
+    ["bytes 4-7/7", "efgh"],
+    ["items 4-7/12", "efgh"],
+    [null, "efgh"],
+  ])("rejects a partial reply with Content-Range %s", async (header, body) => {
+    stubAttempts(
+      async () =>
+        new Response(body, {
+          status: 206,
+          headers: header ? { "Content-Range": header } : {},
+        }),
+    );
+
+    const slice = readTextSlice(FILE_URL, { offset: 4, maxBytes: 4 }, { provider: "gutendex" });
+    await expect(slice).rejects.toThrow("Content-Range");
+    await expect(slice).rejects.toMatchObject({ provider: "gutendex" });
+  });
+
+  it("counts bytes, not letters, when the mirror omits the file size", async () => {
+    stubAttempts(
+      async () =>
+        new Response("łód", {
+          status: 206,
+          headers: { "Content-Range": "Bytes 4-8/*" },
+        }),
+    );
+
+    const slice = await readTextSlice(FILE_URL, { offset: 4, maxBytes: 5 });
+    expect(slice).toMatchObject({ text: "łód", bytes: 5, nextOffset: 9 });
+    expect(slice.totalBytes).toBeUndefined();
+  });
+
   it("resumes at the start of a letter when a mirror cuts the range short", async () => {
     const file = new TextEncoder().encode("abcłdef");
     const fetch = stubAttempts(async (attempt) => {

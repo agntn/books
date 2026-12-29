@@ -249,14 +249,40 @@ export interface TextSlice {
 }
 
 /**
- * Read `bytes 0-100/448885` off a `Content-Range` header.
+ * A 206 can stop early, but it has to start where the reader left off.
  *
- * @param {string | null} contentRange The header, when the server sent one.
- * @returns {number | undefined} The size of the whole file, when the header names it.
+ * @param {string | null} header Content-Range from the mirror.
+ * @param {Readonly<{ offset: number; maxBytes: number }>} range Requested bytes.
+ * @param {Readonly<{ size: number; provider?: string }>} reply Body length and source.
+ * @returns {number | undefined} File size, or `undefined` for an unknown total.
+ * @throws {BooksError} When the range doesn't match the request or the body.
  */
-function parseTotalBytes(contentRange: string | null): number | undefined {
-  const total = Number(contentRange?.match(/\/(\d+)\s*$/)?.[1]);
-  return Number.isFinite(total) ? total : undefined;
+function checkRange(
+  header: string | null,
+  range: Readonly<{ offset: number; maxBytes: number }>,
+  reply: Readonly<{ size: number; provider?: string }>,
+): number | undefined {
+  const match = /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(String(header));
+  if (!match) throw new BooksError("Expected a byte Content-Range on HTTP 206.", reply.provider);
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (
+    start !== range.offset ||
+    end < start ||
+    end - start + 1 !== reply.size ||
+    reply.size > range.maxBytes
+  ) {
+    throw new BooksError(
+      `Received ${reply.size} bytes with Content-Range ${header} for a read at byte ${range.offset}.`,
+      reply.provider,
+    );
+  }
+  if (match[3] === "*") return undefined;
+  const total = Number(match[3]);
+  if (!Number.isSafeInteger(total) || end >= total) {
+    throw new BooksError(`Invalid file size in Content-Range ${header}.`, reply.provider);
+  }
+  return total;
 }
 
 /**
@@ -274,7 +300,7 @@ function parseTotalBytes(contentRange: string | null): number | undefined {
  * @param {Readonly<{ offset: number; maxBytes: number }>} range Start offset and byte budget.
  * @param {Readonly<ClientOptions>} [options] Timeout and the provider to attribute errors to.
  * @returns {Promise<TextSlice>} The decoded slice and the offset to read on from.
- * @throws {BooksError} When the range can't fit a character and reading on would repeat it.
+ * @throws {BooksError} When a partial reply doesn't match the range or no character fits.
  */
 export async function readTextSlice(
   url: string,
@@ -290,8 +316,9 @@ export async function readTextSlice(
 
   const body = new Uint8Array((response.data as ArrayBuffer | undefined) ?? new ArrayBuffer(0));
   const served = response.status === 206;
+  const provider = options?.provider;
   const totalBytes = served
-    ? parseTotalBytes(response.headers.get("content-range"))
+    ? checkRange(response.headers.get("content-range"), range, { size: body.byteLength, provider })
     : body.byteLength;
   const chunk = served ? body : body.subarray(offset, offset + maxBytes);
 
@@ -307,7 +334,7 @@ export async function readTextSlice(
   if (truncated && nextOffset === offset) {
     throw new BooksError(
       `No complete UTF-8 character in the range starting at byte ${offset}.`,
-      options?.provider,
+      provider,
     );
   }
 
