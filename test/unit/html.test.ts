@@ -85,8 +85,9 @@ describe("ldNames", () => {
 
 describe("requireJsonLd", () => {
   it("raises a ParseError naming the page when the node is gone", () => {
-    expect(() => requireJsonLd(parseHtml("<html></html>"), "Book", "lubimyczytac", "u")).toThrow(
-      ParseError,
-    );
+    const source = { provider: "lubimyczytac", url: "https://example.test/book" };
+    const read = () => requireJsonLd(parseHtml("<html></html>"), "Book", source);
+    expect(read).toThrow(ParseError);
+    expect(read).toThrow(expect.objectContaining(source));
   });
 });

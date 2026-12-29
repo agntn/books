@@ -55,7 +55,11 @@ export class HTTPError extends BooksError {
   /** Response body, redacted in case the server echoes the request URL. */
   readonly body?: string;
 
-  constructor(statusCode: number, url: string, body?: string, provider?: string) {
+  constructor(
+    statusCode: number,
+    url: string,
+    { body, provider }: { readonly body?: string; readonly provider?: string } = {},
+  ) {
     super(`HTTP ${statusCode} from ${url}`, provider);
     this.statusCode = statusCode;
     if (body !== undefined) this.body = sanitizeUrl(body);
@@ -198,7 +202,11 @@ export class ResponseError extends Error {
   readonly body: string;
   readonly headers: Headers;
 
-  constructor(status: number, url: string, body: string, headers: Headers) {
+  constructor(
+    url: string,
+    body: string,
+    { status, headers }: Pick<Response, "status" | "headers">,
+  ) {
     super(`HTTP ${status} from ${url}`);
     this.status = status;
     this.url = url;
@@ -286,7 +294,10 @@ function transport(failure: Failure): BooksError | undefined {
   const connection = TRANSPORT_MESSAGES.some((text) => failure.lowerMessage.includes(text));
   if (status <= 0 && !url && !connection) return undefined;
   if (status > 0) {
-    return new HTTPError(status, url ?? "unknown", failure.body ?? failure.message, provider);
+    return new HTTPError(status, url ?? "unknown", {
+      body: failure.body ?? failure.message,
+      provider,
+    });
   }
   const { reason, code } = failure.cause ?? { reason: failure.message };
   return new TransportError(reason, { url, code, provider });

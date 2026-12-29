@@ -209,14 +209,15 @@ function agreementWith(split: Split, edge: Edge, direction: TextDirection): numb
  * A caller's number rounded into `[min, max]`.
  *
  * @param {number | undefined} value The number the caller passed.
- * @param {number} fallback Value for a missing, `NaN` or infinite number.
- * @param {number} min Lower bound.
- * @param {number} max Upper bound.
+ * @param bounds Range and fallback for missing or non-finite values.
  * @returns {number} The bounded whole number.
  */
-function bounded(value: number | undefined, fallback: number, min: number, max: number): number {
-  if (value === undefined || !Number.isFinite(value)) return fallback;
-  return Math.min(Math.max(min, Math.round(value)), max);
+function bounded(
+  value: number | undefined,
+  bounds: { readonly fallback: number; readonly min?: number; readonly max: number },
+): number {
+  if (value === undefined || !Number.isFinite(value)) return bounds.fallback;
+  return Math.min(Math.max(bounds.min ?? 1, Math.round(value)), bounds.max);
 }
 
 /** A provider's `searchText`, bound. */
@@ -224,6 +225,7 @@ type Search = (query: string, options?: TextSearchOptions) => Promise<TextSearch
 
 /** What one call reads with, from the caller's options. */
 interface Settings {
+  readonly provider: string;
   readonly book: string;
   readonly direction: TextDirection;
   readonly steps: number;
@@ -245,17 +247,20 @@ function settingsOf(options: TextFollowOptions, provider: string): Settings {
   if (!book) {
     throw new InvalidInputError("book is empty: pass a scan id from a text search", provider);
   }
-  const maxPages = bounded(options.maxPages, DEFAULT_STEP_PAGES, 1, MAX_TEXT_SEARCH_PAGES);
+  const maxPages = bounded(options.maxPages, {
+    fallback: DEFAULT_STEP_PAGES,
+    max: MAX_TEXT_SEARCH_PAGES,
+  });
   return {
+    provider,
     book,
     direction: options.direction ?? "forward",
-    steps: bounded(options.steps, DEFAULT_FOLLOW_STEPS, 1, MAX_FOLLOW_STEPS),
-    anchorWords: bounded(
-      options.anchorWords,
-      DEFAULT_ANCHOR_WORDS,
-      MIN_ANCHOR_WORDS,
-      MAX_ANCHOR_WORDS,
-    ),
+    steps: bounded(options.steps, { fallback: DEFAULT_FOLLOW_STEPS, max: MAX_FOLLOW_STEPS }),
+    anchorWords: bounded(options.anchorWords, {
+      fallback: DEFAULT_ANCHOR_WORDS,
+      min: MIN_ANCHOR_WORDS,
+      max: MAX_ANCHOR_WORDS,
+    }),
     maxPages,
     searchOptions: { book, limit: STEP_LIMIT, maxPages },
   };
@@ -289,20 +294,14 @@ function extend(edge: Edge, words: string | undefined, direction: TextDirection)
  * @param {Search} search The provider's text search.
  * @param {Edge} edge Where to search from.
  * @param {Settings} settings What the chain reads with.
- * @param {string} provider Provider named in a failure.
  * @returns {Promise<Step>} The longer passage, or why the chain stops.
  */
-async function step(
-  search: Search,
-  edge: Edge,
-  settings: Settings,
-  provider: string,
-): Promise<Step> {
+async function step(search: Search, edge: Edge, settings: Settings): Promise<Step> {
   let snippets: string[];
   try {
     snippets = (await search(edge.anchor, settings.searchOptions)).matches[0]?.snippets ?? [];
   } catch (cause) {
-    return { stop: "error", error: normalizeError(cause, provider).message };
+    return { stop: "error", error: normalizeError(cause, settings.provider).message };
   }
   return extend(edge, continuation(snippets, edge, settings.direction), settings.direction);
 }
@@ -321,15 +320,9 @@ interface Chain {
  * @param {Search} search The provider's text search.
  * @param {string} opening The passage the first search found.
  * @param {Settings} settings What the chain reads with.
- * @param {string} provider Provider named in a failure.
  * @returns {Promise<Chain>} The text read and why the chain stopped.
  */
-async function readOn(
-  search: Search,
-  opening: string,
-  settings: Settings,
-  provider: string,
-): Promise<Chain> {
+async function readOn(search: Search, opening: string, settings: Settings): Promise<Chain> {
   const { direction, anchorWords } = settings;
   const seen = new Set<string>();
   let passage = opening;
@@ -339,7 +332,7 @@ async function readOn(
     if (seen.has(position)) return { passage, searches, stop: "repeat" };
     seen.add(position);
 
-    const next = await step(search, edge, settings, provider);
+    const next = await step(search, edge, settings);
     searches += 1;
     passage = next.passage ?? passage;
     if (next.stop) return { passage, searches, stop: next.stop, error: next.error };
@@ -396,7 +389,7 @@ export async function followText(
     );
   }
 
-  const chain = await readOn(search, flatten(opening).trim(), settings, provider.name);
+  const chain = await readOn(search, flatten(opening).trim(), settings);
   return {
     provider: first.provider,
     book,

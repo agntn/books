@@ -215,6 +215,8 @@ Lubimyczytać and the Wolne Lektury search page are read as HTML. A redesign can
 
 Got a sixth catalog? Subclass `Provider`, say what it can answer, then `register()` it. Start with [Gutendex](./src/providers/gutendex.ts), then read [A new provider](./CONTRIBUTING.md#a-new-provider).
 
+Missing a `Book` node? `requireJsonLd(page, "Book", { provider, url })` names the culprit in the `ParseError`. For HTTP failures, `new HTTPError(status, url, { body, provider })` takes either detail or both. No `undefined` stand-in for an empty body.
+
 ## 🛠️ Development
 
 ```bash

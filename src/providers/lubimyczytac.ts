@@ -198,7 +198,7 @@ class Lubimyczytac extends Provider {
 
     const url = `${this.baseUrl}/ksiazka/${id}`;
     const page = parseHtml(await this.getText(url));
-    const node = requireJsonLd(page, "Book", Lubimyczytac.key, url);
+    const node = requireJsonLd(page, "Book", { provider: Lubimyczytac.key, url });
     const published = ldString(node, "datePublished");
     const description = selectText(page, DESCRIPTION_SELECTOR);
 

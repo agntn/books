@@ -2,11 +2,7 @@ import oxfmt from "@agntn/ox/oxfmt";
 import oxlint from "@agntn/ox/oxlint";
 import { defineConfig } from "vite-plus";
 
-const readonlyParams = oxlint.rules?.["typescript/prefer-readonly-parameter-types"];
-if (!Array.isArray(readonlyParams)) {
-  throw new TypeError("@agntn/ox no longer configures typescript/prefer-readonly-parameter-types");
-}
-const [severity, options] = readonlyParams;
+const [severity, options] = oxlint.rules["typescript/prefer-readonly-parameter-types"];
 
 /** Lint, format and test run on Vite+; the build stays on obuild (`build.config.ts`). */
 export default defineConfig({
@@ -20,7 +16,7 @@ export default defineConfig({
         {
           ...options,
           allow: [
-            ...(options?.allow ?? []),
+            ...options.allow,
             /** Public types and the Pi/OMP renderer ABI only; an internal type gets `readonly`. */
             {
               from: "file",
@@ -47,20 +43,7 @@ export default defineConfig({
                 "TextSearchResult",
               ],
             },
-            /** Lib types the rule reads as mutable whatever wraps them. */
-            {
-              from: "lib",
-              name: [
-                "AbortSignal",
-                "Headers",
-                "ReadonlyMap",
-                "Request",
-                "RequestInit",
-                "Response",
-                "URL",
-                "Uint8Array",
-              ],
-            },
+            { from: "lib", name: "RequestInit" },
             /** A Pi tool as the extension registers it. */
             {
               from: "package",
