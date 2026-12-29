@@ -18,6 +18,12 @@ describe("normalizeIsbn", () => {
     expect(normalizeIsbn("isbn-13: 978 0441 013593")).toBe("9780441013593");
   });
 
+  it("distinguishes a spaced label from the first digits of the number", () => {
+    expect(assertIsbn("isbn 10: 0-8044-2957-x")).toBe("080442957X");
+    expect(assertIsbn("ISBN 10 1234567 X")).toBe("101234567X");
+    expect(assertIsbn("ISBN 13 1234567 5")).toBe("1312345675");
+  });
+
   it("keeps the X check character of an ISBN-10", () => {
     expect(normalizeIsbn("80-85983-16-x")).toBe("808598316X");
   });

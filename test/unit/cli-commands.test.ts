@@ -8,16 +8,21 @@ afterEach(() => {
 });
 
 describe("books get", () => {
-  it("looks a word that checks out as an ISBN up as one", async () => {
+  it.each([
+    ["0-441-01359-7", "0441013597"],
+    ["ISBN\u201110: 0-441-01359-7", "0441013597"],
+    ["ISBN\u201013: 978-0-441-01359-3", "9780441013593"],
+    ["ISBN 13: 978-0-441-01359-3", "9780441013593"],
+  ])("looks up %s by ISBN rather than title", async (book, isbn) => {
     const fetch = stubRoutes({
       "/isbn/": { body: OPENLIBRARY_EDITION },
       "/works/OL893414W.json": { body: OPENLIBRARY_WORK },
       "/authors/OL79034A.json": { body: { name: "Placeholder Herbert" } },
     });
 
-    const result = await getCommand.execute({ book: "0-441-01359-7", provider: "openlibrary" }, {});
+    const result = await getCommand.execute({ book, provider: "openlibrary" }, {});
 
-    expect(calledUrl(fetch.mock.calls[0])).toContain("/isbn/0441013597");
+    expect(calledUrl(fetch.mock.calls[0])).toContain(`/isbn/${isbn}`);
     expect(result.details).toMatchObject({ book: { title: "Placeholder Novel" } });
   });
 
