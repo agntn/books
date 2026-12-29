@@ -89,6 +89,37 @@ describe("openlibrary provider", () => {
     expect(book.cover).toBe("https://covers.openlibrary.org/b/id/14565843-L.jpg");
   });
 
+  it.each([
+    {
+      scenario: "skips bad check digits and matches ISBNs across different list orders",
+      isbn_13: ["9780441013539", "9780441013593"],
+      isbn_10: ["0441013598", "080442957X", "0-441-01359-7"],
+      expected: "0441013597",
+    },
+    {
+      scenario: "converts the first valid ISBN-10 when no ISBN-13 checks out",
+      isbn_13: ["9780441013539"],
+      isbn_10: ["0441013598", "0441013597"],
+      expected: "0441013597",
+    },
+    {
+      scenario: "leaves out an ISBN-10 that belongs to another edition",
+      isbn_13: ["9780441013593"],
+      isbn_10: ["080442957X"],
+      expected: undefined,
+    },
+  ])("$scenario", async ({ isbn_13, isbn_10, expected }) => {
+    stubRoutes({
+      ...ROUTES,
+      "/books/OL7524304M.json": { body: { ...OPENLIBRARY_EDITION, isbn_13, isbn_10 } },
+    });
+
+    const book = await create("openlibrary").book({ id: "OL7524304M" });
+
+    expect(book.isbn13).toBe("9780441013593");
+    expect(book.isbn10).toBe(expected);
+  });
+
   it("keeps the record when the work has no ratings", async () => {
     stubRoutes({
       ...ROUTES,

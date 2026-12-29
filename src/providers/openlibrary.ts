@@ -32,7 +32,7 @@ import {
   ParseError,
   TransportError,
 } from "../core/errors.ts";
-import { toIsbn10, toIsbn13 } from "../core/isbn.ts";
+import { isbn10To13, toIsbn10, toIsbn13 } from "../core/isbn.ts";
 import { register } from "../core/registry.ts";
 import { normalizeText, parseYear, uniqueStrings } from "../core/text.ts";
 import { MAX_SUBJECTS, MAX_TEXT_SEARCH_PAGES, clampMaxResults, toRating } from "../core/types.ts";
@@ -239,9 +239,9 @@ function languageCodes(languages: readonly KeyRef[] | undefined): string[] {
 }
 
 /**
- * First ISBN of a search match that passes its check digit, preferred in 13-digit form.
+ * First ISBN that passes its check digit, in 13-digit form.
  *
- * @param {readonly string[] | undefined} isbns ISBNs the search index lists.
+ * @param {readonly string[] | undefined} isbns ISBNs in catalog order.
  * @returns {string | undefined} The first valid one, as ISBN-13.
  */
 function pickIsbn(isbns: readonly string[] | undefined): string | undefined {
@@ -381,16 +381,20 @@ function lookupOf(edition?: OpenLibraryEdition, work?: OpenLibraryWork): Lookup 
 }
 
 /**
- * Both ISBNs of an edition; the 13-digit one falls back to converting the ten.
+ * Two spellings of one ISBN. The catalog lists needn't be in the same order.
  *
  * @param {OpenLibraryEdition} edition The edition record.
  * @returns {Pick<Book, "isbn10" | "isbn13">} The ISBNs.
  */
 function isbnsOf(edition: OpenLibraryEdition): Pick<Book, "isbn10" | "isbn13"> {
-  return {
-    isbn10: toIsbn10(edition.isbn_10?.[0]),
-    isbn13: toIsbn13(edition.isbn_13?.[0] ?? edition.isbn_10?.[0]),
-  };
+  const isbn13 = pickIsbn(edition.isbn_13);
+  for (const value of edition.isbn_10 ?? []) {
+    const isbn10 = toIsbn10(value);
+    if (!isbn10) continue;
+    const converted = isbn10To13(isbn10);
+    if (!isbn13 || converted === isbn13) return { isbn10, isbn13: converted };
+  }
+  return { isbn13 };
 }
 
 /** The fields only an edition carries. */
