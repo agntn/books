@@ -111,7 +111,7 @@ Source: https://wolnelektury.pl/media/book/txt/lalka-tom-pierwszy.txt
 Free-licence text from Wolne Lektury (wolnelektury.pl)
 ```
 
-That's 860296 bytes of novel. Nobody wants all of it at once. The continuation line tells you where to read on. A slice defaults to 32768 bytes and tops out at 262144.
+That's 860296 bytes of novel. Nobody wants all of it at once. The continuation line tells you where to read on. A slice defaults to 32768 bytes and tops out at 262144. One byte for `ł`? That gets an error, not a bookmark pointing back to itself. Use at least four bytes to fit any UTF-8 character.
 
 ```bash
 books search-text the spice must flow --book dunehousecorrino0000herb
