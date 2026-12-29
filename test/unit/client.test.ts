@@ -314,6 +314,43 @@ describe("readTextSlice", () => {
     expect(second.text.startsWith("ł")).toBe(true);
   });
 
+  it("resumes at the start of a letter when a mirror cuts the range short", async () => {
+    const file = new TextEncoder().encode("abcłdef");
+    const fetch = stubAttempts(async (attempt) => {
+      const start = attempt === 1 ? 0 : 3;
+      const end = attempt === 1 ? 4 : file.length;
+      return new Response(file.slice(start, end), {
+        status: 206,
+        headers: { "Content-Range": `bytes ${start}-${end - 1}/8` },
+      });
+    });
+
+    const first = await readTextSlice(FILE_URL, { offset: 0, maxBytes: 8 });
+    expect(first).toMatchObject({ text: "abc", bytes: 3, nextOffset: 3, truncated: true });
+
+    const last = await readTextSlice(FILE_URL, { offset: first.nextOffset ?? 0, maxBytes: 8 });
+    expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get("range")).toBe("bytes=3-10");
+    expect(first.text + last.text).toBe("abcłdef");
+    expect(last.nextOffset).toBeUndefined();
+  });
+
+  it("does not send the reader back to the same byte when a letter cannot fit", async () => {
+    stubRoutes({ "book.txt": { body: "", bytes: new TextEncoder().encode("ł") } });
+
+    await expect(readTextSlice(FILE_URL, { offset: 0, maxBytes: 1 })).rejects.toThrow(
+      /No complete UTF-8 character.*byte 0/,
+    );
+  });
+
+  it("fits a four-byte character exactly and stops at the end of the file", async () => {
+    stubRoutes({ "book.txt": { body: "", bytes: new TextEncoder().encode("𝄞") } });
+
+    const slice = await readTextSlice(FILE_URL, { offset: 0, maxBytes: 4 });
+
+    expect(slice).toMatchObject({ text: "𝄞", bytes: 4, truncated: false });
+    expect(slice.nextOffset).toBeUndefined();
+  });
+
   it("reads a whole short file in one call and reports it as complete", async () => {
     stubRoutes({ "book.txt": { body: "", bytes: FAKE_TEXT_BYTES } });
 

@@ -1,7 +1,7 @@
 /** HTTP client wrapper for Books providers */
 
 import {
-  type BooksError,
+  BooksError,
   ResponseError,
   TransportError,
   normalizeError,
@@ -274,6 +274,7 @@ function parseTotalBytes(contentRange: string | null): number | undefined {
  * @param {Readonly<{ offset: number; maxBytes: number }>} range Start offset and byte budget.
  * @param {Readonly<ClientOptions>} [options] Timeout and the provider to attribute errors to.
  * @returns {Promise<TextSlice>} The decoded slice and the offset to read on from.
+ * @throws {BooksError} When the range can't fit a character and reading on would repeat it.
  */
 export async function readTextSlice(
   url: string,
@@ -294,15 +295,21 @@ export async function readTextSlice(
     : body.byteLength;
   const chunk = served ? body : body.subarray(offset, offset + maxBytes);
 
-  const trimmed = trimPartialUtf8(chunk, {
-    start: offset > 0,
-    end: chunk.byteLength >= maxBytes,
-  });
+  // A mirror can send fewer bytes than requested and still stop halfway through a letter.
+  const truncated =
+    totalBytes === undefined
+      ? chunk.byteLength >= maxBytes
+      : offset + chunk.byteLength < totalBytes;
+  const trimmed = trimPartialUtf8(chunk, { start: offset > 0, end: truncated });
   const start = offset + trimmed.leading;
   const bytes = trimmed.bytes.byteLength;
   const nextOffset = start + bytes;
-  const truncated =
-    totalBytes === undefined ? chunk.byteLength >= maxBytes : nextOffset < totalBytes;
+  if (truncated && nextOffset === offset) {
+    throw new BooksError(
+      `No complete UTF-8 character in the range starting at byte ${offset}.`,
+      options?.provider,
+    );
+  }
 
   return {
     text: new TextDecoder("utf-8").decode(trimmed.bytes),
