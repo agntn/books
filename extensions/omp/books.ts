@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { registerOmpTools, type OmpRenderers } from "@agntn/tools/omp";
+import {
+  registerOmpTools,
+  terminalRows,
+  type OmpRenderers,
+  type TerminalRows,
+} from "@agntn/tools/omp";
 
 import type * as BookTools from "../../dist/tools.d.mts";
 import type { OutputTheme, RenderedToolResult, RenderOptions } from "../shared/tui.ts";
@@ -42,30 +47,20 @@ function describeQuery(args: Readonly<Record<string, unknown>>): string {
   return String(named ?? "book").slice(0, PREVIEW_LENGTH);
 }
 
+function resultLine(
+  result: RenderedToolResult,
+  options: RenderOptions,
+  theme: OutputTheme,
+): TerminalRows {
+  return terminalRows(renderToolResult(result, options, theme));
+}
+
 /**
- * Registers the book tools with `Text` from the host API, since compiled OMP injects no `/tui`.
+ * Registers book lookups and their expandable previews in OMP.
  *
  * @param pi - OMP extension API.
  */
 export default async function booksExtension(pi: ExtensionAPI): Promise<void> {
-  const { Text } = pi.pi;
-
-  /**
-   * Render a finished call's output: the shared bounded preview, whole once expanded.
-   *
-   * @param result - Tool result.
-   * @param options - Row view state.
-   * @param theme - Host theme.
-   * @returns {InstanceType<typeof Text>} The preview.
-   */
-  function resultLine(
-    result: RenderedToolResult,
-    options: RenderOptions,
-    theme: OutputTheme,
-  ): InstanceType<typeof Text> {
-    return new Text(renderToolResult(result, options, theme), 0, 0);
-  }
-
   const renderers: Readonly<Record<string, OmpRenderers>> = {
     books_providers: { describeCall: () => "registered catalogs", renderResult: resultLine },
     books_search: { describeCall: describeQuery, renderResult: resultLine },
@@ -77,5 +72,5 @@ export default async function booksExtension(pi: ExtensionAPI): Promise<void> {
 
   pi.setLabel("Books");
   const { bookTools } = await loadTools();
-  registerOmpTools(pi, bookTools, { Text, renderers });
+  registerOmpTools(pi, bookTools, { renderers });
 }
