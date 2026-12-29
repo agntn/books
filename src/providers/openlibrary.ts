@@ -335,6 +335,7 @@ function scanFilter(options?: TextSearchOptions): string | undefined {
 
 /** Which pages of hits a text search reads, and how many hits each holds. */
 interface HitWindow {
+  readonly book?: string;
   readonly first: number;
   readonly pages: number;
   readonly limit: number;
@@ -355,7 +356,7 @@ function hitWindow(book: string | undefined, options?: TextSearchOptions): HitWi
   const pages = book
     ? clampMaxResults(finiteOr(options?.maxPages, DEFAULT_TEXT_SEARCH_PAGES), MAX_TEXT_SEARCH_PAGES)
     : 1;
-  return { first: Math.max(1, Math.round(finiteOr(options?.page, 1))), pages, limit };
+  return { book, first: Math.max(1, Math.round(finiteOr(options?.page, 1))), pages, limit };
 }
 
 /** The records a lookup found, and what is still to fetch for them. */
@@ -544,13 +545,14 @@ class OpenLibrary extends Provider {
     assertQuery(query, OpenLibrary.key);
     const phrase = query.trim();
     const book = scanFilter(options);
-    const { first, pages, limit } = hitWindow(book, options);
+    const window = hitWindow(book, options);
+    const { first, pages, limit } = window;
 
     let page = first;
     let total = 0;
     let matches: TextMatch[] = [];
     for (; page < first + pages; page += 1) {
-      ({ total, matches } = await this.hitPage(phrase, page, limit, book));
+      ({ total, matches } = await this.hitPage(phrase, page, window));
       if (matches.length > 0 || !book || page * limit >= total) break;
     }
 
@@ -571,8 +573,7 @@ class OpenLibrary extends Provider {
    *
    * @param {string} phrase The phrase.
    * @param {number} page Page of hits, from 1.
-   * @param {number} limit Hits per page.
-   * @param {string | undefined} book The scan to keep, or `undefined` to keep every hit.
+   * @param {HitWindow} window Hits per page and the scan to keep, if any.
    * @returns {Promise<{ total: number; matches: TextMatch[] }>} The hit count and the matches kept.
    * @throws {ParseError} When the response carries no `hits`, like the 200 that reads
    * `{"error":"Unable to query search engine"}` when the archive's index is having a bad day.
@@ -580,8 +581,7 @@ class OpenLibrary extends Provider {
   private async hitPage(
     phrase: string,
     page: number,
-    limit: number,
-    book: string | undefined,
+    { limit, book }: HitWindow,
   ): Promise<{ total: number; matches: TextMatch[] }> {
     const url = `${this.baseUrl}/search/inside.json${buildQuery({ q: phrase, page, limit })}`;
     const data = await this.getJSON<OpenLibraryInsideResponse>(url, TEXT_SEARCH_TIMEOUT_MS);

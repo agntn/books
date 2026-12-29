@@ -132,7 +132,10 @@ describe("bookWithFallback", () => {
   it("passes over a backend that is down and says so in the result", async () => {
     // Gutendex answers 503 under load - seen minutes apart from a healthy response.
     register(
-      failing("openlibrary", () => new HTTPError(503, "https://x.test", "busy", "openlibrary")),
+      failing(
+        "openlibrary",
+        () => new HTTPError(503, "https://x.test", { body: "busy", provider: "openlibrary" }),
+      ),
     );
     register(working("bn"));
 
@@ -199,7 +202,10 @@ describe("bookWithFallback", () => {
 
   it("names who is left without promising a retry fixes a refused request", async () => {
     register(
-      failing("openlibrary", () => new HTTPError(400, "https://x.test", "bad", "openlibrary")),
+      failing(
+        "openlibrary",
+        () => new HTTPError(400, "https://x.test", { body: "bad", provider: "openlibrary" }),
+      ),
     );
     register(working("bn"));
 

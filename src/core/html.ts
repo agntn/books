@@ -126,8 +126,7 @@ export function jsonLd(root: HTMLElement, type: string): JsonLdNode | undefined 
  *
  * @param {HTMLElement} root Document root.
  * @param {string} type The schema.org type, such as `Book`.
- * @param {string} provider Provider named in the error.
- * @param {string} url Page named in the error.
+ * @param source Provider and page to name if the node is missing.
  * @returns {JsonLdNode} The node.
  * @throws {ParseError} When the page carries no node of that type, which means the site changed
  *   its markup - the request itself succeeded.
@@ -135,12 +134,11 @@ export function jsonLd(root: HTMLElement, type: string): JsonLdNode | undefined 
 export function requireJsonLd(
   root: HTMLElement,
   type: string,
-  provider: string,
-  url: string,
+  source: { readonly provider: string; readonly url: string },
 ): JsonLdNode {
   const node = jsonLd(root, type);
   if (!node) {
-    throw new ParseError(`page carries no JSON-LD "${type}" node`, provider, url);
+    throw new ParseError(`page carries no JSON-LD "${type}" node`, source.provider, source.url);
   }
   return node;
 }

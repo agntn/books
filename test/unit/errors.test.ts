@@ -17,7 +17,7 @@ function responseError(
   url: string,
   headers?: Readonly<Record<string, string>>,
 ): ResponseError {
-  return new ResponseError(status, url, "", new Headers(headers));
+  return new ResponseError(url, "", { status, headers: new Headers(headers) });
 }
 
 describe("secret redaction", () => {
@@ -31,12 +31,11 @@ describe("secret redaction", () => {
     // Redaction targets credentials carried as query parameters - the shape a URL echoed back
     // in an error body takes. Free text in a body is left alone; mangling it would hide the
     // very message a caller needs to understand the failure.
-    const error = new HTTPError(
-      500,
-      "https://x.test?api_key=SECRET",
-      "denied for https://x.test?api_key=SECRET",
-      "x",
-    );
+    const error = new HTTPError(500, "https://x.test?api_key=SECRET", {
+      body: "denied for https://x.test?api_key=SECRET",
+      provider: "x",
+    });
+    expect(error.provider).toBe("x");
     expect(error.message).not.toContain("SECRET");
     expect(error.rawUrl).not.toContain("SECRET");
     expect(error.body).toContain("api_key=REDACTED");
@@ -49,8 +48,7 @@ describe("secret redaction", () => {
     const error = new HTTPError(
       429,
       "https://mainnet.vendor.test/v3/9aa3d95b3bc440fa88ea12eaa4456161",
-      undefined,
-      "x",
+      { provider: "x" },
     );
     expect(error.message).toContain("/v3/REDACTED");
     expect(error.message).not.toContain("9aa3d95b3bc440fa88ea12eaa4456161");
@@ -67,12 +65,14 @@ describe("secret redaction", () => {
       "https://lubimyczytac.pl/ksiazka/4942534/diuna",
       "https://s.lubimyczytac.pl/upload/books/4942000/4942534/1177545-352x500.jpg",
     ]) {
-      expect(new HTTPError(404, url, undefined, "x").message).toContain(url);
+      expect(new HTTPError(404, url).message).toContain(url);
     }
   });
 
   it("keeps rawUrl out of serialized errors", () => {
-    const error = new HTTPError(500, "https://x.test", undefined, "x");
+    const error = new HTTPError(500, "https://x.test", { provider: "x" });
+    expect(error.provider).toBe("x");
+    expect(error.body).toBeUndefined();
     expect(Object.keys(error)).not.toContain("rawUrl");
   });
 });

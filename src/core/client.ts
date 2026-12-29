@@ -88,13 +88,13 @@ async function get(
   request: Request,
   options?: Readonly<ClientOptions>,
 ): Promise<Reply> {
-  const headers = requestHeaders(request);
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT_MS;
+  const settings = { headers: requestHeaders(request), format: request.format, timeout };
   let attempts = 0;
   try {
     for (let retries = RETRIES; ; retries -= 1) {
       attempts += 1;
-      const outcome = await attempt(url, headers, request.format, timeout);
+      const outcome = await attempt(url, settings);
       if ("reply" in outcome) return outcome.reply;
       if (retries <= 0 || !outcome.retry) throw outcome.error;
     }
@@ -125,22 +125,24 @@ function failed(error: unknown, request: Readonly<GaveUp>): BooksError {
   return new TransportError(reason, { url, code, provider, attempts });
 }
 
+interface AttemptSettings {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly format: BodyFormat;
+  readonly timeout: number;
+}
+
 /**
  * One request under its own deadline, so the repeat after a timeout gets a full one.
  *
  * Reads the body too, since a socket that drops after the headers didn't answer either.
  *
  * @param {string} url Request URL.
- * @param {Readonly<Record<string, string>>} headers Request headers.
- * @param {BodyFormat} format How to read the body.
- * @param {number} timeout Deadline in milliseconds; 0 waits indefinitely.
+ * @param {AttemptSettings} settings Headers, body format and timeout shared by both attempts.
  * @returns {Promise<Attempt>} The reply, or the error with whether it's worth a retry.
  */
 async function attempt(
   url: string,
-  headers: Readonly<Record<string, string>>,
-  format: BodyFormat,
-  timeout: number,
+  { headers, format, timeout }: AttemptSettings,
 ): Promise<Attempt> {
   let response: Response;
   try {
@@ -155,7 +157,7 @@ async function attempt(
   if (response.status >= 400 && response.status < 600) {
     const body = await response.text();
     return {
-      error: new ResponseError(response.status, url, body, response.headers),
+      error: new ResponseError(url, body, response),
       retry: RETRY_STATUS_CODES.has(response.status),
     };
   }
