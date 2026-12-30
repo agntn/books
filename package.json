@@ -21,7 +21,8 @@
     "dist",
     "extensions/shared",
     "extensions/omp",
-    "extensions/pi"
+    "extensions/pi",
+    "skills"
   ],
   "type": "module",
   "main": "./dist/index.mjs",
@@ -103,6 +104,9 @@
   "pi": {
     "extensions": [
       "./extensions/pi/books.ts"
+    ],
+    "skills": [
+      "./skills"
     ]
   }
 }
